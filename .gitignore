@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Runtime / logs
+*.log
+_srv.log
+
+# Backups & scratch
+backup/
+
+# OS
+.DS_Store
+Thumbs.db
