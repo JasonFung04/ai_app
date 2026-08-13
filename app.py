@@ -6,6 +6,7 @@ import sys, os
 _APP_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _APP_DIR)
 
+
 # ── Auto-relaunch under Streamlit ─────────────────────────────────────────────
 # If this file is started as a plain script (python app.py, or the VSCode ▶ Run
 # button), Streamlit has no runtime and nothing renders. Detect that and
@@ -17,6 +18,7 @@ def _under_streamlit():
     except Exception:
         return False
 
+
 if __name__ == "__main__" and not _under_streamlit():
     import subprocess
     print("This is a Streamlit app — relaunching correctly…")
@@ -24,6 +26,7 @@ if __name__ == "__main__" and not _under_streamlit():
     subprocess.run([sys.executable, "-m", "streamlit", "run",
                     os.path.abspath(__file__), "--server.port", "8501"])
     sys.exit(0)
+
 
 import importlib.util as _ilu
 for _mod_name in ("engine","portfolio","pages_extra","xfusion_pages"):
@@ -34,6 +37,7 @@ for _mod_name in ("engine","portfolio","pages_extra","xfusion_pages"):
         sys.modules[_mod_name] = _mod
         _spec.loader.exec_module(_mod)
 
+
 import warnings; warnings.filterwarnings("ignore")
 import streamlit as st
 import pandas as pd
@@ -43,11 +47,13 @@ from xfusion_pages import (load_xfusion, xfusion_pl, xfusion_billing,
                             xfusion_anomaly, xfusion_ratecard, xfusion_alerts)
 from engine import get_copilot_response
 
+
 st.set_page_config(
     page_title="DSV | AI Financial Intelligence",
     page_icon="📊", layout="wide",
     initial_sidebar_state="expanded",
 )
+
 
 # ── Logo ──────────────────────────────────────────────────────────────────────
 try:
@@ -55,12 +61,14 @@ try:
 except Exception:
     LOGO_WHITE = LOGO_BLUE = None
 
+
 _LOGO_W = (f'<img src="{LOGO_WHITE}" style="height:28px;vertical-align:middle;">'
            if LOGO_WHITE else
            '<span style="font-size:20px;font-weight:900;color:#fff;letter-spacing:1px;">DSV</span>')
 _LOGO_B = (f'<img src="{LOGO_BLUE}" style="height:22px;vertical-align:middle;">'
            if LOGO_BLUE else
            '<span style="font-size:17px;font-weight:900;color:#002B5C;letter-spacing:1px;">DSV</span>')
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # DESIGN SYSTEM — PowerBI precision + Apple clarity
@@ -76,12 +84,17 @@ st.markdown("""
 header[data-testid="stHeader"]{background:transparent;}
 #MainMenu, footer {visibility:hidden;}
 [data-testid="stToolbar"], [data-testid="stDecoration"]{display:none;}
-/* Always show the sidebar and its expand/collapse controls */
-section[data-testid="stSidebar"]{min-width:255px !important;}
+/* Sidebar width: only force min-width while EXPANDED. When collapsed, let it
+   shrink to 0 and disable pointer-events so it can't block the reopen arrow. */
+section[data-testid="stSidebar"][aria-expanded="true"]{min-width:255px !important;}
+section[data-testid="stSidebar"][aria-expanded="false"]{
+  min-width:0 !important; width:0 !important; pointer-events:none;
+}
 [data-testid="stSidebarCollapsedControl"],
 [data-testid="collapsedControl"],
 [data-testid="stSidebarCollapseButton"]{
   display:block !important; visibility:visible !important; opacity:1 !important;
+  pointer-events:auto !important;
   z-index:1000000 !important;
 }
 .stApp{background:var(--bg);}
@@ -156,6 +169,7 @@ h2,h3{color:var(--navy); font-weight:700;}
 </style>
 """, unsafe_allow_html=True)
 
+
 # ══════════════════════════════════════════════════════════════════════════════
 # SESSION STATE
 # ══════════════════════════════════════════════════════════════════════════════
@@ -166,8 +180,10 @@ _defaults = dict(
 for _k, _v in _defaults.items():
     st.session_state.setdefault(_k, _v)
 
+
 df  = get_portfolio_df()
 cur = st.session_state.display_currency
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # SIDEBAR
@@ -179,10 +195,12 @@ with st.sidebar:
         f"margin-top:6px;font-weight:600;'>AI FINANCIAL INTELLIGENCE</div></div>",
         unsafe_allow_html=True)
 
+
     if st.button("🏠  Portfolio Home", use_container_width=True):
         st.session_state.update(selected_country=None, selected_warehouse=None,
                                 selected_contract=None)
         st.rerun()
+
 
     st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
     st.markdown("<div style='font-size:10px;color:#9fc0e6;letter-spacing:1px;"
@@ -194,9 +212,11 @@ with st.sidebar:
                                     selected_contract=None)
             st.rerun()
 
+
     st.markdown("<div style='position:fixed;bottom:14px;font-size:10px;"
                 "color:#7fa8d4;'>© 2026 DSV A/S · Demo build</div>",
                 unsafe_allow_html=True)
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # TOP BAR — currency icon (right) + Top Management user chip
@@ -221,6 +241,7 @@ with _usr:
         "<div class='av'>TM</div></div></div>",
         unsafe_allow_html=True)
 
+
 # ══════════════════════════════════════════════════════════════════════════════
 # BREADCRUMB
 # ══════════════════════════════════════════════════════════════════════════════
@@ -234,6 +255,7 @@ if st.session_state.selected_contract:
 _crumb += "</span>"
 st.markdown(_crumb, unsafe_allow_html=True)
 
+
 # ══════════════════════════════════════════════════════════════════════════════
 # ROUTER
 # ══════════════════════════════════════════════════════════════════════════════
@@ -241,13 +263,16 @@ _sc = st.session_state.selected_country
 _sw = st.session_state.selected_warehouse
 _st = st.session_state.selected_contract
 
+
 def _back(**kw):
     st.session_state.update(**kw)
     st.rerun()
 
+
 if _sc is None:
     # Level 1 — Portfolio (APAC map + profitability bubble)
     page_portfolio(df, cur)
+
 
 elif _st is not None:
     # Level 4 — Contract detail
@@ -255,6 +280,7 @@ elif _st is not None:
     with b1:
         if st.button("← Back", key="back_ctr", use_container_width=True):
             _back(selected_contract=None)
+
 
     if str(_st).strip().upper() == "XFUSION":
         try:
@@ -290,6 +316,7 @@ elif _st is not None:
         else:
             st.warning("Contract not found.")
 
+
 elif _sw is not None:
     # Level 3 — Warehouse
     b1, b2 = st.columns([1, 9])
@@ -297,6 +324,7 @@ elif _sw is not None:
         if st.button("← Back", key="back_wh", use_container_width=True):
             _back(selected_warehouse=None, selected_contract=None)
     page_warehouse(df, _sc, _sw, cur)
+
 
 else:
     # Level 2 — Country
@@ -306,6 +334,7 @@ else:
             _back(selected_country=None, selected_warehouse=None,
                   selected_contract=None)
     page_country(df, _sc, cur)
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # FLOATING CHAT FAB — AI Financial Copilot (bottom-right circle)
@@ -317,16 +346,19 @@ _SUGGEST = [
     "What actions should management take?",
 ]
 
+
 def _ask(question: str):
     ans = get_copilot_response(question)
     st.session_state.chat_history.append(("user", question))
     st.session_state.chat_history.append(("ai", ans))
+
 
 with st.container(key="dsvfab"):
     with st.popover("💬", use_container_width=False):
         st.markdown("<p class='dsv-chat-h'>AI Financial Copilot</p>"
                     "<p class='dsv-chat-s'>Ask about anomalies, root causes, "
                     "risks and recommended actions.</p>", unsafe_allow_html=True)
+
 
         _hist = st.container(height=300)
         with _hist:
@@ -338,12 +370,14 @@ with st.container(key="dsvfab"):
                 with st.chat_message("user" if _role == "user" else "assistant"):
                     st.markdown(_msg)
 
+
         st.markdown("<div style='font-size:10px;font-weight:700;color:#6b7a90;"
                     "letter-spacing:.5px;margin:4px 0 2px;'>SUGGESTED</div>",
                     unsafe_allow_html=True)
         for _i, _q in enumerate(_SUGGEST):
             if st.button(_q, key=f"sg_{_i}", use_container_width=True):
                 _ask(_q); st.rerun()
+
 
         with st.form("chat_form", clear_on_submit=True):
             _q = st.text_input("Your question", label_visibility="collapsed",
