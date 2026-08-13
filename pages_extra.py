@@ -10,7 +10,7 @@ import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
 import plotly.express as px
-from portfolio import status_icon, fmt, COUNTRY_COORDS
+from portfolio import status_icon, fmt, COUNTRY_COORDS, navigate
 
 # DSV brand
 _RED  = "#E4003A"
@@ -64,7 +64,10 @@ def page_portfolio(portfolio, disp_ccy="DKK"):
             "letter-spacing:.6px;color:#8896ae;margin-bottom:6px;'>"
             "APAC OPERATIONS MAP &nbsp;·&nbsp; "
             "<span style='font-weight:400;text-transform:none;letter-spacing:0;'>"
-            "Click a pin to drill down</span></p>",
+            "Click a pin to drill down</span></p>"
+            "<p style='font-size:10.5px;color:#a7b2c4;margin:-4px 0 8px;'>"
+            "Map imagery needs internet access to load — if it doesn't appear, "
+            "use the country list in the sidebar or the cards below instead.</p>",
             unsafe_allow_html=True)
 
         # Build per-country summary
@@ -144,12 +147,11 @@ def page_portfolio(portfolio, disp_ccy="DKK"):
         if event and event.selection and event.selection.get("points"):
             clicked = event.selection["points"][0].get("customdata")
             if clicked and clicked in COUNTRY_COORDS:
-                st.session_state.update(
+                navigate(
                     selected_country=clicked,
                     selected_warehouse=None,
                     selected_contract=None,
                 )
-                st.rerun()
 
     # ── Contract Profitability Bubble Chart ───────────────────────────────────
     with col_bubble:
@@ -232,12 +234,11 @@ def page_portfolio(portfolio, disp_ccy="DKK"):
                 f'</div></div>',
                 unsafe_allow_html=True)
             if st.button("Open →", key=f"cc_{country}", use_container_width=True):
-                st.session_state.update(
+                navigate(
                     selected_country=country,
                     selected_warehouse=None,
                     selected_contract=None,
                 )
-                st.rerun()
 
     # ── All contracts table (collapsed) ───────────────────────────────────────
     with st.expander("📋  All Contracts Table", expanded=False):
@@ -308,8 +309,7 @@ def page_country(portfolio, country, disp_ccy="DKK"):
                     unsafe_allow_html=True)
             with cb:
                 if st.button("▶", key=f"wh_{wh}", help=f"Open {wh}"):
-                    st.session_state.update(selected_warehouse=wh, selected_contract=None)
-                    st.rerun()
+                    navigate(selected_warehouse=wh, selected_contract=None)
 
     with col_r:
         st.markdown(
@@ -354,7 +354,8 @@ def page_warehouse(portfolio, country, warehouse, disp_ccy="DKK"):
 
     k1, k2, k3 = st.columns(3)
     k1.metric(f"Revenue ({disp_ccy})", fmt(rev, disp_ccy))
-    k2.metric("Gross Margin",          f"{(rev-cost)/rev*100:.1f}%" if rev else "N/A")
+    k2.metric("Gross Margin",          fmt(rev - cost, disp_ccy),
+              f"{(rev-cost)/rev*100:.1f}%" if rev else "N/A")
     k3.metric("Contracts",             str(len(wdf)))
 
     st.markdown(
@@ -382,5 +383,4 @@ def page_warehouse(portfolio, country, warehouse, disp_ccy="DKK"):
         with cb:
             if st.button("Open", key=f"ctr_{row['contract']}",
                          use_container_width=True):
-                st.session_state.selected_contract = row["contract"]
-                st.rerun()
+                navigate(selected_contract=row["contract"])

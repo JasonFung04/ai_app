@@ -39,9 +39,10 @@ for _mod_name in ("engine","portfolio","pages_extra","xfusion_pages"):
 
 
 import warnings; warnings.filterwarnings("ignore")
+import re
 import streamlit as st
 import pandas as pd
-from portfolio import get_portfolio_df, DISPLAY_CURRENCIES, fmt
+from portfolio import get_portfolio_df, DISPLAY_CURRENCIES, fmt, navigate
 from pages_extra import page_portfolio, page_country, page_warehouse
 from xfusion_pages import (load_xfusion, xfusion_pl, xfusion_billing,
                             xfusion_anomaly, xfusion_ratecard, xfusion_alerts)
@@ -80,17 +81,32 @@ st.markdown("""
   --bg:#f4f7fb; --card:#ffffff; --ink:#0f2540; --muted:#6b7a90;
 }
 /* Hide menu/toolbar/footer chrome, but KEEP the header transparent so the
-   sidebar expand/collapse arrow (which lives inside it) stays clickable. */
+   sidebar expand/collapse arrow (which lives inside it) stays clickable.
+   NOTE: don't hide the whole [data-testid="stToolbar"] container — in the
+   installed Streamlit build, the sidebar's reopen arrow is rendered as
+   [data-testid="stExpandSidebarButton"] *inside* that same toolbar, so
+   hiding the toolbar wholesale hid the only way to reopen a collapsed
+   sidebar. Hide just the specific chrome we don't want instead. */
 header[data-testid="stHeader"]{background:transparent;}
 #MainMenu, footer {visibility:hidden;}
-[data-testid="stToolbar"], [data-testid="stDecoration"]{display:none;}
-/* Sidebar width: only force min-width while EXPANDED. Collapsed state is left
-   to Streamlit's own logic so the reopen arrow keeps working normally. */
+[data-testid="stToolbarActions"],
+[data-testid="stAppDeployButton"],
+[data-testid="stMainMenu"],
+[data-testid="stDecoration"]{display:none;}
+/* Sidebar width: only force min-width while EXPANDED. When collapsed, let it
+   shrink to 0 and disable pointer-events so it can't block the reopen arrow. */
 section[data-testid="stSidebar"][aria-expanded="true"]{min-width:255px !important;}
+section[data-testid="stSidebar"][aria-expanded="false"]{
+  min-width:0 !important; width:0 !important; pointer-events:none;
+}
+/* Collapse arrow (inside the sidebar) and reopen arrow (inside the header
+   toolbar, shown only once collapsed) both stay visible and clickable. */
+[data-testid="stSidebarCollapseButton"],
+[data-testid="stExpandSidebarButton"],
 [data-testid="stSidebarCollapsedControl"],
-[data-testid="collapsedControl"],
-[data-testid="stSidebarCollapseButton"]{
-  display:block !important; visibility:visible !important; opacity:1 !important;
+[data-testid="collapsedControl"]{
+  display:flex !important; visibility:visible !important; opacity:1 !important;
+  pointer-events:auto !important;
   z-index:1000000 !important;
 }
 .stApp{background:var(--bg);}
@@ -177,6 +193,41 @@ for _k, _v in _defaults.items():
     st.session_state.setdefault(_k, _v)
 
 
+# Reconcile navigation state from the URL whenever it disagrees with
+# session_state. A click handler updates both together (see
+# portfolio.navigate), so this is a no-op right after a click. It's what
+# actually makes browser Back/Forward work: those change the URL without
+# going through any of our click handlers, and this is what notices and
+# applies it on the next rerun instead of leaving stale, deeper state
+# rendered under a shallower URL.
+_qp_country   = st.query_params.get("country")
+_qp_warehouse = st.query_params.get("warehouse")
+_qp_contract  = st.query_params.get("contract")
+if (_qp_country, _qp_warehouse, _qp_contract) != (
+    st.session_state.selected_country,
+    st.session_state.selected_warehouse,
+    st.session_state.selected_contract,
+):
+    st.session_state.selected_country   = _qp_country
+    st.session_state.selected_warehouse = _qp_warehouse
+    st.session_state.selected_contract  = _qp_contract
+
+
+# A pure browser Back/Forward changes the address bar without Streamlit's
+# frontend re-running the script on its own — the URL updates but the
+# rendered page doesn't. A full reload always re-reads st.query_params
+# correctly (verified), so force one on every popstate; this is what
+# actually makes Back/Forward land on the right screen instead of a
+# stale one. window.top is the real browser tab, not this iframe.
+st.components.v1.html(
+    "<script>(function(){try{if(!window.top.__dsvPopstateHooked){"
+    "window.top.__dsvPopstateHooked=true;"
+    "window.top.addEventListener('popstate',function(){window.top.location.reload();});"
+    "}}catch(e){}})();</script>",
+    height=0,
+)
+
+
 df  = get_portfolio_df()
 cur = st.session_state.display_currency
 
@@ -193,9 +244,8 @@ with st.sidebar:
 
 
     if st.button("🏠  Portfolio Home", use_container_width=True):
-        st.session_state.update(selected_country=None, selected_warehouse=None,
-                                selected_contract=None)
-        st.rerun()
+        navigate(selected_country=None, selected_warehouse=None,
+                 selected_contract=None)
 
 
     st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
@@ -204,9 +254,8 @@ with st.sidebar:
                 unsafe_allow_html=True)
     for _c in sorted(df["country"].unique()):
         if st.button(_c, key=f"nav_{_c}", use_container_width=True):
-            st.session_state.update(selected_country=_c, selected_warehouse=None,
-                                    selected_contract=None)
-            st.rerun()
+            navigate(selected_country=_c, selected_warehouse=None,
+                     selected_contract=None)
 
 
     st.markdown("<div style='position:fixed;bottom:14px;font-size:10px;"
@@ -261,8 +310,7 @@ _st = st.session_state.selected_contract
 
 
 def _back(**kw):
-    st.session_state.update(**kw)
-    st.rerun()
+    navigate(**kw)
 
 
 if _sc is None:
@@ -285,11 +333,11 @@ elif _st is not None:
             t1, t2, t3, t4, t5 = st.tabs(
                 ["💰 P&L Summary", "🧾 Billing Detail", "⚠️ Anomalies",
                  "📇 Rate Card", "🔔 Alerts"])
-            with t1: xfusion_pl(invoice, anomalies, summary, gaps)
-            with t2: xfusion_billing(invoice, anomaly_df, labor_df, returns_df, lines)
-            with t3: xfusion_anomaly(anomalies)
-            with t4: xfusion_ratecard(lines, gaps)
-            with t5: xfusion_alerts(anomalies, summary)
+            with t1: xfusion_pl(invoice, anomalies, summary, gaps, cur)
+            with t2: xfusion_billing(invoice, anomaly_df, labor_df, returns_df, lines, cur)
+            with t3: xfusion_anomaly(anomalies, cur)
+            with t4: xfusion_ratecard(lines, gaps, cur)
+            with t5: xfusion_alerts(anomalies, summary, cur)
         except Exception as e:
             st.error(f"Could not load XFusion billing data: {e}")
             st.caption("Ensure the XFusion Excel workbook is present in the app folder.")
@@ -349,6 +397,15 @@ def _ask(question: str):
     st.session_state.chat_history.append(("ai", ans))
 
 
+_MD_SPECIAL = re.compile(r'([\\`*_{}\[\]()#+\-.!|>~])')
+
+def _md_escape(text: str) -> str:
+    """Escape Markdown control characters so free-text chat input renders as
+    literal text instead of live formatting (e.g. a stray leading '#' turning
+    into an oversized heading inside the compact chat popover)."""
+    return _MD_SPECIAL.sub(r'\\\1', text)
+
+
 with st.container(key="dsvfab"):
     with st.popover("💬", use_container_width=False):
         st.markdown("<p class='dsv-chat-h'>AI Financial Copilot</p>"
@@ -364,7 +421,7 @@ with st.container(key="dsvfab"):
                             "below or type your own.</div>", unsafe_allow_html=True)
             for _role, _msg in st.session_state.chat_history:
                 with st.chat_message("user" if _role == "user" else "assistant"):
-                    st.markdown(_msg)
+                    st.markdown(_md_escape(_msg) if _role == "user" else _msg)
 
 
         st.markdown("<div style='font-size:10px;font-weight:700;color:#6b7a90;"

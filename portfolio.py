@@ -98,3 +98,28 @@ def get_portfolio_df() -> pd.DataFrame:
 def status_icon(s: str) -> str:
     icons = {"CRITICAL": chr(0x1F534), "WARNING": chr(0x1F7E1), "OK": chr(0x1F7E2)}
     return icons.get(s, chr(0x26AA))
+
+_NAV_QUERY_PARAMS = {
+    "selected_country":   "country",
+    "selected_warehouse": "warehouse",
+    "selected_contract":  "contract",
+}
+
+def navigate(**kw) -> None:
+    """Update drill-down navigation state and mirror it into the URL query
+    string, so each navigation step gets its own browser-history entry —
+    without this, the browser's Back/Forward buttons have nothing to step
+    through and leave the app entirely instead of moving between screens.
+    Only touches query-param keys whose value actually changed: writing an
+    unchanged key still pushes a new history entry, which would otherwise
+    turn one logical click into up to three history steps."""
+    import streamlit as st
+    st.session_state.update(**kw)
+    for state_key, qp_key in _NAV_QUERY_PARAMS.items():
+        val = st.session_state.get(state_key)
+        cur = st.query_params.get(qp_key)
+        if val and val != cur:
+            st.query_params[qp_key] = val
+        elif not val and qp_key in st.query_params:
+            del st.query_params[qp_key]
+    st.rerun()
