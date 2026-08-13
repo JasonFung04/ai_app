@@ -7,6 +7,7 @@ import warnings; warnings.filterwarnings("ignore")
 import openpyxl, pandas as pd, numpy as np
 from pathlib import Path
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import List, Dict
 
 # ── Paths ──────────────────────────────────────────────────────────────────────
@@ -98,7 +99,8 @@ class BillingLine:
 
 
 # ── Loaders ───────────────────────────────────────────────────────────────────
-def _wb(path):
+@lru_cache(maxsize=1)
+def _wb(path: Path):
     return openpyxl.load_workbook(path, data_only=True)
 
 

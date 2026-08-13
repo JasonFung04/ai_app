@@ -9,7 +9,13 @@ _srv.log
 
 # Backups & scratch
 backup/
+files - Copy/
 
 # OS
 .DS_Store
 Thumbs.db
+
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
