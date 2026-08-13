@@ -84,17 +84,13 @@ st.markdown("""
 header[data-testid="stHeader"]{background:transparent;}
 #MainMenu, footer {visibility:hidden;}
 [data-testid="stToolbar"], [data-testid="stDecoration"]{display:none;}
-/* Sidebar width: only force min-width while EXPANDED. When collapsed, let it
-   shrink to 0 and disable pointer-events so it can't block the reopen arrow. */
+/* Sidebar width: only force min-width while EXPANDED. Collapsed state is left
+   to Streamlit's own logic so the reopen arrow keeps working normally. */
 section[data-testid="stSidebar"][aria-expanded="true"]{min-width:255px !important;}
-section[data-testid="stSidebar"][aria-expanded="false"]{
-  min-width:0 !important; width:0 !important; pointer-events:none;
-}
 [data-testid="stSidebarCollapsedControl"],
 [data-testid="collapsedControl"],
 [data-testid="stSidebarCollapseButton"]{
   display:block !important; visibility:visible !important; opacity:1 !important;
-  pointer-events:auto !important;
   z-index:1000000 !important;
 }
 .stApp{background:var(--bg);}
