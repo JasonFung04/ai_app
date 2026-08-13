@@ -4,11 +4,14 @@ Sheet/column names that must match the Excel workbook are kept in Chinese.
 All user-visible strings (findings, actions, copilot, email) are in English.
 """
 import warnings; warnings.filterwarnings("ignore")
+import sys, os as _os
+sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import openpyxl, pandas as pd, numpy as np
 from pathlib import Path
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import List, Dict
+from portfolio import cny_to, fmt
 
 # ── Paths ──────────────────────────────────────────────────────────────────────
 _HERE       = Path(__file__).parent
@@ -512,24 +515,30 @@ def get_copilot_response(question: str) -> str:
 
 
 # ── Email Alert Simulator ─────────────────────────────────────────────────────
-def send_alert_email(anomalies: List[AnomalyFlag], summary: Dict) -> str:
+def send_alert_email(anomalies: List[AnomalyFlag], summary: Dict, disp_ccy: str = "CNY") -> str:
     critical = [a for a in anomalies if a.severity == "CRITICAL"]
     warning  = [a for a in anomalies if a.severity == "WARNING"]
+    # NOTE: every segment below is joined with an explicit `+`. Without it,
+    # Python silently concatenates adjacent string literals at parse time
+    # *before* `*` is applied — e.g. "=" * 72 + "\n" "next literal" would
+    # merge "\n" with "next literal" first, then multiply that whole merged
+    # string by 72 instead of just the "=". (This is exactly what happened
+    # here originally: the email preview repeated whole lines ~72 times.)
     body = (
-        "=" * 72 + "\n"
-        "  DSV APAC Financial Intelligence — EARLY WARNING ALERT\n"
-        "=" * 72 + "\n"
-        f"  Project  : XFusion (Dongguan Dalingshan)\n"
-        f"  Period   : {summary['month']}\n"
-        f"  Generated: 2026-08-04  |  AI Financial Intelligence Platform\n"
-        "=" * 72 + "\n\n"
-        "SUMMARY\n"
-        f"  Actual Revenue   : CNY {summary['actual_revenue']:>12,.0f}\n"
-        f"  Budget Revenue   : CNY {summary['budget_monthly']:>12,.0f}\n"
-        f"  Gap              : CNY {summary['budget_gap']:>12,.0f}  ({summary['budget_gap_pct']*100:.1f}%)\n"
-        f"  Critical Alerts  : {summary['critical_count']}\n"
-        f"  Warning Alerts   : {summary['warning_count']}\n"
-        f"  Total Risk       : CNY {summary['total_risk_impact']:>12,.0f}\n\n"
+        "=" * 72 + "\n" +
+        "  DSV APAC Financial Intelligence — EARLY WARNING ALERT\n" +
+        "=" * 72 + "\n" +
+        f"  Project  : XFusion (Dongguan Dalingshan)\n" +
+        f"  Period   : {summary['month']}\n" +
+        f"  Generated: 2026-08-04  |  AI Financial Intelligence Platform\n" +
+        "=" * 72 + "\n\n" +
+        "SUMMARY\n" +
+        f"  Actual Revenue   : {fmt(summary['actual_revenue'], disp_ccy):>16}\n" +
+        f"  Budget Revenue   : {fmt(summary['budget_monthly'], disp_ccy):>16}\n" +
+        f"  Gap              : {fmt(summary['budget_gap'], disp_ccy):>16}  ({summary['budget_gap_pct']*100:.1f}%)\n" +
+        f"  Critical Alerts  : {summary['critical_count']}\n" +
+        f"  Warning Alerts   : {summary['warning_count']}\n" +
+        f"  Total Risk       : {fmt(summary['total_risk_impact'], disp_ccy):>16}\n\n"
     )
     if critical:
         body += "CRITICAL FINDINGS\n"
@@ -537,19 +546,19 @@ def send_alert_email(anomalies: List[AnomalyFlag], summary: Dict) -> str:
             body += (f"  [{i}] {a.item}\n"
                      f"      {a.finding}\n"
                      f"      Root cause: {a.root_cause.splitlines()[0]}\n"
-                     f"      Impact: CNY {a.impact_cny:,.0f}\n"
+                     f"      Impact: {fmt(a.impact_cny, disp_ccy)}\n"
                      f"      Action: {a.action[0]}\n\n")
     if warning:
         body += "WARNINGS\n"
         for i, a in enumerate(warning, 1):
             body += (f"  [{i}] {a.item}\n"
                      f"      {a.finding}\n"
-                     f"      Impact: CNY {a.impact_cny:,.0f}\n"
+                     f"      Impact: {fmt(a.impact_cny, disp_ccy)}\n"
                      f"      Action: {a.action[0]}\n\n")
     body += (
-        "-" * 72 + "\n"
-        "  Dashboard: http://localhost:8501\n"
-        "  Recipients: Country Manager | Regional CFO | Operations Director\n"
+        "-" * 72 + "\n" +
+        "  Dashboard: http://localhost:8501\n" +
+        "  Recipients: Country Manager | Regional CFO | Operations Director\n" +
         "=" * 72 + "\n"
     )
     print(body)
